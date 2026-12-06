@@ -3,6 +3,11 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.coverage
+htmlcov/
 dist/
 build/
 *.egg-info/
@@ -23,8 +28,20 @@ app/android/local.properties
 *.keystore
 !debug.keystore
 .cxx/
+.kotlin/
+*.hprof
+*.apk
+*.aab
 .idea/
 *.iml
+
+# Secrets / environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
 
 # OS / editor
 .DS_Store
@@ -33,3 +50,5 @@ app/android/local.properties
 
 # Claude (internal planning and local settings; not published)
 .claude/
+CLAUDE.md
+CLAUDE.local.md
