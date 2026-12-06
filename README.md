@@ -52,17 +52,6 @@ For mDNS discovery:
 sudo firewall-cmd --permanent --add-service=mdns && sudo firewall-cmd --reload
 ```
 
-## Status
-
-Milestone names (M1 to M5) are provisional; contracts.md names stages S0 onward instead.
-
-- [x] M0 Repo setup
-- [ ] M1 Receiver core (protocol, jitter buffer, virtual source)
-- [ ] M2 Protocol tests and shared MAC vector
-- [ ] M3 Android app and streaming module
-- [ ] M4 End-to-end streaming
-- [ ] M5 Pairing (QR, mDNS) and tray
-
 ## Protocol
 
 See [docs/protocol.md](docs/protocol.md).
