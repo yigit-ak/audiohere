@@ -1,0 +1,60 @@
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # release-please does not update receiver/uv.lock, so refresh it on the
+  # receiver release PR branch after the PR has been created or updated.
+  refresh-uv-lock:
+    needs: release-please
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: release-please--branches--main--components--receiver
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for receiver release branch
+        id: branch
+        run: |
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out release branch
+        if: steps.branch.outputs.exists == 'true'
+        run: |
+          git fetch origin "$BRANCH"
+          git checkout "$BRANCH"
+      - uses: astral-sh/setup-uv@v5
+        if: steps.branch.outputs.exists == 'true'
+      - name: Refresh uv.lock
+        if: steps.branch.outputs.exists == 'true'
+        working-directory: receiver
+        run: uv lock
+      - name: Commit uv.lock
+        if: steps.branch.outputs.exists == 'true'
+        run: |
+          if git diff --quiet -- receiver/uv.lock; then
+            echo "uv.lock already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add receiver/uv.lock
+          git commit -m "chore(receiver): refresh uv.lock"
+          git push origin "$BRANCH"
