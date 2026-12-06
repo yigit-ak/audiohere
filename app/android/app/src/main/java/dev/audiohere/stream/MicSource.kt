@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Process
 
 /** Real microphone via AudioRecord: 48 kHz, mono, 16-bit, 10 ms frames. */
@@ -20,13 +21,35 @@ class MicSource(private val context: Context, private val voiceProcessing: Boole
   @SuppressLint("MissingPermission")
   private fun open(): AudioRecord? {
     val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-    val r =
-        AudioRecord(
-            chooseSource(voiceProcessing, unprocessedSupported()),
-            RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(min * 2, 3840))
+    val source = chooseSource(voiceProcessing, unprocessedSupported())
+    val bufBytes = maxOf(min * 2, 3840)
+    val r: AudioRecord =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          // VOICE_COMMUNICATION is privacy-sensitive by default, which silences other apps'
+          // captures (e.g. WhatsApp voice notes). Opt out so they can record while we stream.
+          try {
+            AudioRecord.Builder()
+                .setAudioSource(source)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build())
+                .setBufferSizeInBytes(bufBytes)
+                .setPrivacySensitive(false)
+                .build()
+          } catch (_: UnsupportedOperationException) {
+            return null
+          }
+        } else {
+          AudioRecord(
+              source,
+              RATE,
+              AudioFormat.CHANNEL_IN_MONO,
+              AudioFormat.ENCODING_PCM_16BIT,
+              bufBytes)
+        }
     if (r.state != AudioRecord.STATE_INITIALIZED) {
       r.release()
       return null
