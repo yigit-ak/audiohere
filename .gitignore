@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# React Native / Node
+node_modules/
+.expo/
+npm-debug.log*
+yarn-error.log
+.metro-health-check*
+coverage/
+
+# Android
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/local.properties
+*.keystore
+!debug.keystore
+.cxx/
+.idea/
+*.iml
+
+# OS / editor
+.DS_Store
+.directory
+.vscode/
+
+# Claude (internal planning and local settings; not published)
+.claude/
