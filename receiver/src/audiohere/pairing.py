@@ -38,15 +38,16 @@ def qr_png(uri: str, path: str | Path) -> None:
     segno.make(uri).save(str(path), scale=8, border=2)
 
 
-def start_mdns(cfg: Config) -> subprocess.Popen | None:
+def start_mdns(cfg: Config, speaker: bool = False) -> subprocess.Popen | None:
     """Advertise _audiohere._tcp via avahi-publish-service; None if unavailable."""
     if not os.path.exists(AVAHI_PUBLISH):
         log.warning("avahi-publish-service not found (install avahi-tools); mDNS discovery disabled")
         print("mDNS: avahi-tools not installed, skipping advertisement", flush=True)
         return None
     name = f"audiohere-{socket.gethostname().split('.')[0]}"
+    modes = "modes=mic,speaker" if speaker else "modes=mic"
     try:
-        return subprocess.Popen([AVAHI_PUBLISH, name, "_audiohere._tcp", str(cfg.tcp_port), "v=1"],
+        return subprocess.Popen([AVAHI_PUBLISH, name, "_audiohere._tcp", str(cfg.tcp_port), "v=1", modes],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
         log.warning("could not start avahi-publish-service: %s", e)

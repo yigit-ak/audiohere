@@ -11,7 +11,7 @@ from audiohere.tray import ASSETS, tray_view  # noqa: E402
 
 def st(**kw):
     base = dict(connected=False, device=None, peer_ip=None, pc_muted=False,
-                client_muted=False, buf_ms=0, lost=0, late=0)
+                client_muted=False, buf_ms=0, lost=0, late=0, mode=None)
     base.update(kw)
     return ServerState(**base)
 
@@ -28,6 +28,12 @@ def test_connected():
 
 def test_muted():
     assert tray_view(st(connected=True, device="P", pc_muted=True))[0] == "muted"
+
+
+def test_speaker_label():
+    icon, tip = tray_view(st(connected=True, device="PC", mode="speaker", buf_ms=10))
+    assert icon == "on"
+    assert "Speaker: PC" in tip
 
 
 def test_assets_exist():

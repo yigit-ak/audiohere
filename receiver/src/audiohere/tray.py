@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 from .config import Config
+from .pwsink import PwSink, SinkError
 from .pwsource import PwSource
 from .server import Receiver, ServerState
 
@@ -20,13 +21,14 @@ def tray_view(state: ServerState) -> tuple[str, str]:
     """Map server state to (icon name, tooltip). Pure, no Qt."""
     if not state.connected:
         return "off", "Audio Here: waiting"
-    text = f"Audio Here: {state.device or 'phone'} · buf {state.buf_ms} ms · lost {state.lost}"
+    label = f"Speaker: {state.device}" if state.mode == "speaker" else (state.device or "phone")
+    text = f"Audio Here: {label} · buf {state.buf_ms} ms · lost {state.lost}"
     if state.pc_muted:
         return "muted", text + " · PC muted"
     return "on", text
 
 
-def main(cfg: Config, token: str) -> int:
+def main(cfg: Config, token: str, no_speaker: bool = False) -> int:
     from PySide6.QtCore import QObject, QTimer, Signal
     from PySide6.QtGui import QAction, QIcon, QPixmap
     from PySide6.QtWidgets import (QApplication, QDialog, QLabel, QMenu, QSystemTrayIcon,
@@ -43,8 +45,16 @@ def main(cfg: Config, token: str) -> int:
 
     src = PwSource(cfg.backend)
     src.open()
-    mdns = start_mdns(cfg)
-    rx = Receiver(cfg, token, src)
+    sink = None
+    if not no_speaker:
+        sink = PwSink()
+        try:
+            sink.open()
+        except SinkError as e:
+            log.warning("speaker mode disabled: %s", e)
+            sink = None
+    mdns = start_mdns(cfg, speaker=sink is not None)
+    rx = Receiver(cfg, token, src, sink)
     bridge = Bridge()
     rx.add_listener(bridge.changed.emit)  # emit is thread-safe (queued to the Qt thread)
     thread = threading.Thread(target=lambda: asyncio.run(rx.run()), name="server", daemon=True)
@@ -114,6 +124,8 @@ def main(cfg: Config, token: str) -> int:
         thread.join(timeout=5)
         stop_mdns(mdns)
         src.close()
+        if sink is not None:
+            sink.close()
         tray.hide()
         app.quit()
 
