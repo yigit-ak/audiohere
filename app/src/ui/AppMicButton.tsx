@@ -8,13 +8,12 @@ type Props = {
   accessibilityLabel: string;
   icon?: AppIconName;
   disabled?: boolean;
+  size?: number;
+  iconSize?: number;
 };
 
 const useStyles = makeStyles((c) => ({
   button: {
-    width: tokens.voiceFab.size,
-    height: tokens.voiceFab.size,
-    borderRadius: tokens.voiceFab.size / 2,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: c.voice.fabBackground,
@@ -24,8 +23,16 @@ const useStyles = makeStyles((c) => ({
   disabled: { opacity: tokens.disabledOpacity },
 }));
 
-// The round primary action with a mic (todoapp AppMicButton).
-export function AppMicButton({ onPress, accessibilityLabel, icon = 'mic', disabled = false }: Props) {
+// The round primary action with a mic (todoapp AppMicButton). Defaults to the large voice FAB
+// size, but `size`/`iconSize` can be overridden for smaller secondary icon buttons (e.g. mute).
+export function AppMicButton({
+  onPress,
+  accessibilityLabel,
+  icon = 'mic',
+  disabled = false,
+  size = tokens.voiceFab.size,
+  iconSize = tokens.voiceFab.iconSize,
+}: Props) {
   const styles = useStyles();
   const c = useColors();
   return (
@@ -35,9 +42,14 @@ export function AppMicButton({ onPress, accessibilityLabel, icon = 'mic', disabl
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, pressed && !disabled && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        styles.button,
+        { width: size, height: size, borderRadius: size / 2 },
+        pressed && !disabled && styles.pressed,
+        disabled && styles.disabled,
+      ]}
     >
-      <AppIcon name={icon} size={tokens.voiceFab.iconSize} color={c.voice.fabIconColor} />
+      <AppIcon name={icon} size={iconSize} color={c.voice.fabIconColor} />
     </Pressable>
   );
 }

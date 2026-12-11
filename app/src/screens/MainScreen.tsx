@@ -41,6 +41,7 @@ const useStyles = makeStyles(c => ({
     backgroundColor: c.surfaceMuted,
   },
   statusRow: {flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.lg},
+  controls: {flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.md},
   statusText: {flex: 1, gap: tokens.spacing.md},
   pcRowPressed: {backgroundColor: c.details.pressedBackground},
 }));
@@ -166,11 +167,25 @@ export default function MainScreen() {
                 : ''}
             </AppText>
           </View>
-          <AppMicButton
-            accessibilityLabel="Start"
-            onPress={onStart}
-            disabled={running}
-          />
+          <View style={styles.controls}>
+            <AppMicButton
+              accessibilityLabel={st?.muted ? 'Unmute' : 'Mute'}
+              icon={st?.muted ? 'volume-x' : 'volume'}
+              onPress={() => NativeAudioHereStream.setMute(!st?.muted)}
+              disabled={!running}
+              size={tokens.iconButton.size}
+              iconSize={tokens.iconButton.iconSize}
+            />
+            {running ? (
+              <AppMicButton
+                accessibilityLabel="Stop"
+                icon="stop"
+                onPress={() => NativeAudioHereStream.stop()}
+              />
+            ) : (
+              <AppMicButton accessibilityLabel="Start" icon="mic" onPress={onStart} />
+            )}
+          </View>
         </View>
       </AppCard>
       <AppCard>
@@ -253,22 +268,6 @@ export default function MainScreen() {
           }))}
         />
       </AppCard>
-      <View style={styles.row}>
-        <AppButton
-          variant="secondary"
-          style={styles.flex}
-          title="Stop"
-          onPress={() => NativeAudioHereStream.stop()}
-          disabled={!running && st?.state !== 'error'}
-        />
-        <AppButton
-          variant="secondary"
-          style={styles.flex}
-          title={st?.muted ? 'Unmute' : 'Mute'}
-          onPress={() => NativeAudioHereStream.setMute(!st?.muted)}
-          disabled={!running}
-        />
-      </View>
       {startError ? (
         <AppText tone="error" accessibilityLiveRegion="polite">
           {startError}
