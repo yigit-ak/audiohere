@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import signal
 import sys
 import time
 
 from .config import Config, default_token_path, load_or_create_token, write_token
+from .control import ControlServer, default_control_socket_path
 from .pwsource import PwSource, SourceError
 from .tone import tone_frames
 
@@ -74,6 +76,17 @@ def cmd_pair(args) -> int:
     return 0
 
 
+async def _serve_with_control(rx, control: ControlServer) -> None:
+    control_task = asyncio.create_task(control.serve_forever())
+    try:
+        await rx.run()
+    finally:
+        control_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await control_task
+        control.close()
+
+
 def cmd_serve(args) -> int:
     from .pairing import start_mdns, stop_mdns
     from .server import Receiver
@@ -89,7 +102,9 @@ def cmd_serve(args) -> int:
     try:
         src.open()
         mdns = start_mdns(cfg)
-        asyncio.run(Receiver(cfg, token, src).run())
+        rx = Receiver(cfg, token, src)
+        control = ControlServer(rx, cfg, token, args.control_socket)
+        asyncio.run(_serve_with_control(rx, control))
     except KeyboardInterrupt:
         pass
     finally:
@@ -121,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
     s.add_argument("--bind", default="0.0.0.0")
     s.add_argument("--no-qr", action="store_true", help="do not print the pairing QR at startup")
+    s.add_argument("--control-socket", default=str(default_control_socket_path()),
+                   help="Unix socket path for the local control API (used by desktop UIs)")
     tr = sub.add_parser("tray", help="run the receiver with a system tray icon (needs the tray extra)")
     tr.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
     sub.add_parser("pair", help="print the pairing URI and QR code")
