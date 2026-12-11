@@ -7,6 +7,7 @@ import sys
 import time
 
 from .config import Config, default_token_path, load_or_create_token, write_token
+from .pwsink import PwSink, SinkError
 from .pwsource import PwSource, SourceError
 from .tone import tone_frames
 
@@ -31,6 +32,33 @@ def cmd_tone(args) -> int:
         pass
     finally:
         src.close()
+    return 0
+
+
+def cmd_capture(args) -> int:
+    out = open(args.out, "wb") if args.out else sys.stdout.buffer
+    if args.seconds:
+        signal.setitimer(signal.ITIMER_REAL, args.seconds)
+        signal.signal(signal.SIGALRM, _raise_interrupt)
+    sink = PwSink()
+    nbytes = 0
+    start = time.monotonic()
+    try:
+        sink.open()
+        print(f"{sink.impl.__class__.__name__} active; capturing audiohere_speaker. Ctrl+C to stop.",
+              file=sys.stderr, flush=True)
+        while True:
+            out.write(sink.read_frame())
+            nbytes += 960
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sink.close()
+        if args.out:
+            out.close()
+        elapsed = time.monotonic() - start
+        rate = nbytes / elapsed if elapsed else 0.0
+        print(f"captured {nbytes} bytes in {elapsed:.2f}s ({rate:.0f} B/s)", file=sys.stderr, flush=True)
     return 0
 
 
@@ -136,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--seconds", type=float, default=0, help="0 = until Ctrl+C")
     t.add_argument("--freq", type=float, default=440.0)
     t.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
+    c = sub.add_parser("capture", help="capture audio played to the virtual speaker sink")
+    c.add_argument("--seconds", type=float, default=0, help="0 = until Ctrl+C")
+    c.add_argument("--out", default=None, help="file to write raw PCM to (default: stdout)")
     args = ap.parse_args(argv)
 
     if args.new_token:
@@ -148,8 +179,8 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, _raise_interrupt)
     try:
         return {"tone": cmd_tone, "serve": cmd_serve, "sim": cmd_sim, "pair": cmd_pair,
-                "tray": cmd_tray}[args.cmd](args)
-    except SourceError as e:
+                "tray": cmd_tray, "capture": cmd_capture}[args.cmd](args)
+    except (SourceError, SinkError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
