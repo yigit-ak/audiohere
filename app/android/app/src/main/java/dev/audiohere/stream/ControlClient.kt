@@ -10,7 +10,8 @@ import org.json.JSONObject
 
 class ControlException(val code: String) : Exception(code)
 
-class Welcome(val session: Int, val udpPort: Int, val jitterMs: Int)
+/** [mode] is null when the receiver predates speaker mode. */
+class Welcome(val session: Int, val udpPort: Int, val jitterMs: Int, val mode: String?)
 
 /** TCP control channel. All reads happen on the thread that calls [readLoop]. */
 class ControlClient(private val host: String, private val port: Int, private val token: String) {
@@ -18,6 +19,7 @@ class ControlClient(private val host: String, private val port: Int, private val
   private lateinit var reader: BufferedReader
   private lateinit var out: OutputStream
   private val writeLock = Any()
+  @Volatile private var speaker = false
 
   @Volatile var lastPongAt = 0L
   @Volatile var onPcMute: (Boolean) -> Unit = {}
@@ -31,7 +33,8 @@ class ControlClient(private val host: String, private val port: Int, private val
     return line
   }
 
-  fun connect(device: String): Welcome {
+  fun connect(device: String, mode: String): Welcome {
+    speaker = mode == Protocol.MODE_SPEAKER
     try {
       socket.tcpNoDelay = true
       socket.connect(InetSocketAddress(host, port), 5000)
@@ -41,14 +44,23 @@ class ControlClient(private val host: String, private val port: Int, private val
       val ch = JSONObject(readLine() ?: throw ControlException("network"))
       if (ch.optString("t") != "challenge") throw ControlException("network")
       if (ch.optInt("v") != Protocol.VERSION) throw ControlException("version")
-      send(Protocol.hello(device, Protocol.computeMac(token, ch.getString("nonce"))))
+      send(Protocol.hello(device, Protocol.computeMac(token, ch.getString("nonce")), mode))
       while (true) {
         val m = JSONObject(readLine() ?: throw ControlException("network"))
         when (m.optString("t")) {
           "welcome" -> {
             lastPongAt = System.nanoTime()
+            val accepted = if (m.has("mode")) m.getString("mode") else null
+            if (speaker && accepted != Protocol.MODE_SPEAKER) {
+              // An older receiver would wait for microphone audio; leave cleanly.
+              runCatching { send(Protocol.bye()) }
+              throw ControlException("unsupported")
+            }
             return Welcome(
-                m.getLong("session").toInt(), m.getInt("udp_port"), m.optInt("jitter_ms", 30))
+                m.getLong("session").toInt(),
+                m.getInt("udp_port"),
+                m.optInt("jitter_ms", 30),
+                accepted)
           }
           "error" -> throw ControlException(m.optString("code", "network"))
         }
@@ -87,11 +99,14 @@ class ControlClient(private val host: String, private val port: Int, private val
           lastPongAt = System.nanoTime()
           val rtt = (System.currentTimeMillis() - m.optLong("ts")).toInt().coerceAtLeast(0)
           StreamState.update {
-            it.copy(
-                rttMs = rtt,
-                bufMs = m.optInt("buf_ms"),
-                lost = m.optLong("lost"),
-                late = m.optLong("late"))
+            // In speaker mode the phone measures playout itself and the pong carries zeros.
+            if (speaker) it.copy(rttMs = rtt)
+            else
+                it.copy(
+                    rttMs = rtt,
+                    bufMs = m.optInt("buf_ms"),
+                    lost = m.optLong("lost"),
+                    late = m.optLong("late"))
           }
         }
         "pc_mute" -> onPcMute(m.optBoolean("on"))

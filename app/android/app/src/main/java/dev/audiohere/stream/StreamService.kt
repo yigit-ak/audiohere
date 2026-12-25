@@ -17,13 +17,14 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
-/** Foreground service (type microphone) that hosts StreamEngine. */
+/** Foreground service (type microphone or media playback) that hosts StreamEngine. */
 class StreamService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private var wifiLock: WifiManager.WifiLock? = null
   private val handler = Handler(Looper.getMainLooper())
   private var lastText = ""
   private var terminal = false
+  private var speaker = false
 
   private val ticker =
       object : Runnable {
@@ -67,8 +68,16 @@ class StreamService : Service() {
     }
     ensureChannel()
     lastText = "Connecting"
+    val mode = intent.getStringExtra(EXTRA_MODE) ?: Protocol.MODE_MIC
+    speaker = mode == Protocol.MODE_SPEAKER
+    // A speaker session must not claim the microphone type, which needs RECORD_AUDIO.
     val type =
-        if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        when {
+          speaker && Build.VERSION.SDK_INT >= 29 ->
+              ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+          !speaker && Build.VERSION.SDK_INT >= 30 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+          else -> 0
+        }
     ServiceCompat.startForeground(this, ID, buildNotification(lastText), type)
     acquireLocks()
     val cfg =
@@ -78,6 +87,7 @@ class StreamService : Service() {
             token = intent.getStringExtra(EXTRA_TOKEN) ?: "",
             source = intent.getStringExtra(EXTRA_SOURCE) ?: "mic",
             voiceProcessing = intent.getBooleanExtra(EXTRA_VP, true),
+            mode = mode,
         )
     Thread { StreamEngine.start(cfg, applicationContext) }.start()
     handler.removeCallbacks(ticker)
@@ -126,6 +136,8 @@ class StreamService : Service() {
   private fun describe(s: StreamSnapshot): String =
       when {
         s.state == "streaming" && s.error == "mic_unavailable" -> "Microphone busy, retrying"
+        s.state == "streaming" && speaker && s.muted -> "Playing PC audio (muted)"
+        s.state == "streaming" && speaker -> "Playing PC audio"
         s.state == "streaming" && s.muted -> "Streaming (muted)"
         s.state == "streaming" -> "Streaming to PC"
         s.state == "reconnecting" -> "Reconnecting"
@@ -164,5 +176,6 @@ class StreamService : Service() {
     const val EXTRA_TOKEN = "token"
     const val EXTRA_SOURCE = "source"
     const val EXTRA_VP = "voiceProcessing"
+    const val EXTRA_MODE = "mode"
   }
 }
