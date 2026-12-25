@@ -39,6 +39,19 @@ def test_check_hello():
     assert P.check_hello(hello(mac="0" * 64), TOKEN, NONCE)[0] == "auth"
 
 
+def test_check_hello_mode():
+    assert P.check_hello(hello(), TOKEN, NONCE) is None  # default mode: mic
+    assert P.check_hello(hello(mode="mic"), TOKEN, NONCE) is None
+    assert P.check_hello(hello(mode="speaker"), TOKEN, NONCE) is None
+    assert P.check_hello(hello(mode="other"), TOKEN, NONCE)[0] == "mode"
+
+
+def test_welcome_msg_mode():
+    assert P.welcome_msg(1)["mode"] == "mic"
+    assert P.welcome_msg(1, mode="speaker") == {
+        "t": "welcome", "session": 1, "udp_port": 47801, "jitter_ms": 30, "mode": "speaker"}
+
+
 def test_json_lines():
     assert P.encode_msg({"t": "bye"}) == b'{"t":"bye"}\n'
     assert P.decode_msg(b'{"t":"ping","ts":1}\n')["ts"] == 1
@@ -68,6 +81,17 @@ def test_packet_rejects():
     bad_ver = bytearray(P.pack_packet(1, 1, bytes(960))); bad_ver[2] = 2
     assert P.parse_packet(bytes(bad_ver)) is None
     assert P.parse_packet(P.pack_packet(1, 1, bytes(100))) is None
+
+
+def test_probe_packet():
+    pkt = P.pack_packet(7, 0, b"", P.FLAG_PROBE)
+    parsed = P.parse_packet(pkt)
+    assert parsed is not None
+    session, seq, flags, payload = parsed
+    assert (session, seq, payload) == (7, 0, b"")
+    assert flags & P.FLAG_PROBE
+    # a probe has an empty payload like a muted frame, but the flag tells them apart
+    assert not (P.pack_packet(7, 0, b"", P.FLAG_MUTED)[3] & P.FLAG_PROBE)
 
 
 def test_seq_wraparound():

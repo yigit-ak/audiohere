@@ -7,6 +7,7 @@ import sys
 import time
 
 from .config import Config, default_token_path, load_or_create_token, write_token
+from .pwsink import PwSink, SinkError
 from .pwsource import PwSource, SourceError
 from .tone import tone_frames
 
@@ -34,6 +35,33 @@ def cmd_tone(args) -> int:
     return 0
 
 
+def cmd_capture(args) -> int:
+    out = open(args.out, "wb") if args.out else sys.stdout.buffer
+    if args.seconds:
+        signal.setitimer(signal.ITIMER_REAL, args.seconds)
+        signal.signal(signal.SIGALRM, _raise_interrupt)
+    sink = PwSink()
+    nbytes = 0
+    start = time.monotonic()
+    try:
+        sink.open()
+        print(f"{sink.impl.__class__.__name__} active; capturing audiohere_speaker. Ctrl+C to stop.",
+              file=sys.stderr, flush=True)
+        while True:
+            out.write(sink.read_frame())
+            nbytes += 960
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sink.close()
+        if args.out:
+            out.close()
+        elapsed = time.monotonic() - start
+        rate = nbytes / elapsed if elapsed else 0.0
+        print(f"captured {nbytes} bytes in {elapsed:.2f}s ({rate:.0f} B/s)", file=sys.stderr, flush=True)
+    return 0
+
+
 def _lan_ips() -> list[str]:
     import socket
 
@@ -57,7 +85,8 @@ def cmd_sim(args) -> int:
     from .sim import run_sim
 
     token = args.token or load_or_create_token(default_token_path())
-    return run_sim(args.host, token, args.port, args.loss, args.jitter_ms, args.seconds, args.freq)
+    return run_sim(args.host, token, args.port, args.loss, args.jitter_ms, args.seconds, args.freq,
+                   speaker=args.speaker)
 
 
 # --- S5 pairing helpers
@@ -74,6 +103,18 @@ def cmd_pair(args) -> int:
     return 0
 
 
+def _open_sink(no_speaker: bool) -> PwSink | None:
+    if no_speaker:
+        return None
+    sink = PwSink()
+    try:
+        sink.open()
+    except SinkError as e:
+        print(f"warning: speaker mode disabled ({e})", file=sys.stderr, flush=True)
+        return None
+    return sink
+
+
 def cmd_serve(args) -> int:
     from .pairing import start_mdns, stop_mdns
     from .server import Receiver
@@ -85,16 +126,19 @@ def cmd_serve(args) -> int:
     if not args.no_qr:
         show_pairing(cfg, token)
     src = PwSource(cfg.backend)
+    sink = _open_sink(args.no_speaker)
     mdns = None
     try:
         src.open()
-        mdns = start_mdns(cfg)
-        asyncio.run(Receiver(cfg, token, src).run())
+        mdns = start_mdns(cfg, speaker=sink is not None)
+        asyncio.run(Receiver(cfg, token, src, sink).run())
     except KeyboardInterrupt:
         pass
     finally:
         stop_mdns(mdns)
         src.close()
+        if sink is not None:
+            sink.close()
     return 0
 
 
@@ -110,7 +154,7 @@ def cmd_tray(args) -> int:
         print("install with: uv sync --extra tray", file=sys.stderr)
         return 2
     cfg = Config(backend=args.backend)
-    return tray.main(cfg, load_or_create_token(default_token_path()))
+    return tray.main(cfg, load_or_create_token(default_token_path()), no_speaker=args.no_speaker)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -121,8 +165,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
     s.add_argument("--bind", default="0.0.0.0")
     s.add_argument("--no-qr", action="store_true", help="do not print the pairing QR at startup")
+    s.add_argument("--no-speaker", action="store_true", help="disable speaker mode (do not open a virtual sink)")
     tr = sub.add_parser("tray", help="run the receiver with a system tray icon (needs the tray extra)")
     tr.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
+    tr.add_argument("--no-speaker", action="store_true", help="disable speaker mode (do not open a virtual sink)")
     sub.add_parser("pair", help="print the pairing URI and QR code")
     m = sub.add_parser("sim", help="simulate a phone streaming a tone")
     m.add_argument("--host", default="127.0.0.1")
@@ -132,10 +178,14 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--jitter-ms", type=float, default=0.0)
     m.add_argument("--seconds", type=float, default=0, help="0 = until Ctrl+C")
     m.add_argument("--freq", type=float, default=440.0)
+    m.add_argument("--speaker", action="store_true", help="connect in speaker mode instead of mic mode")
     t =sub.add_parser("tone", help="write a test tone into the virtual mic")
     t.add_argument("--seconds", type=float, default=0, help="0 = until Ctrl+C")
     t.add_argument("--freq", type=float, default=440.0)
     t.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
+    c = sub.add_parser("capture", help="capture audio played to the virtual speaker sink")
+    c.add_argument("--seconds", type=float, default=0, help="0 = until Ctrl+C")
+    c.add_argument("--out", default=None, help="file to write raw PCM to (default: stdout)")
     args = ap.parse_args(argv)
 
     if args.new_token:
@@ -148,8 +198,8 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, _raise_interrupt)
     try:
         return {"tone": cmd_tone, "serve": cmd_serve, "sim": cmd_sim, "pair": cmd_pair,
-                "tray": cmd_tray}[args.cmd](args)
-    except SourceError as e:
+                "tray": cmd_tray, "capture": cmd_capture}[args.cmd](args)
+    except (SourceError, SinkError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 

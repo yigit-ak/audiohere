@@ -1,4 +1,4 @@
-"""Wire protocol helpers (see docs/protocol.md / contracts.md)."""
+"""Wire protocol helpers (see docs/protocol.md)."""
 from __future__ import annotations
 
 import hmac
@@ -14,6 +14,8 @@ HEADER_LEN = HEADER.size  # 12
 FRAME_BYTES = 960
 MAX_LINE = 4096
 FLAG_MUTED = 0x01
+FLAG_PROBE = 0x02
+MODES = ("mic", "speaker")
 
 
 class ProtocolError(Exception):
@@ -59,8 +61,8 @@ def challenge_msg(nonce: str) -> dict:
     return {"t": "challenge", "v": VERSION, "nonce": nonce}
 
 
-def welcome_msg(session: int, udp_port: int = 47801, jitter_ms: int = 30) -> dict:
-    return {"t": "welcome", "session": session, "udp_port": udp_port, "jitter_ms": jitter_ms}
+def welcome_msg(session: int, udp_port: int = 47801, jitter_ms: int = 30, mode: str = "mic") -> dict:
+    return {"t": "welcome", "session": session, "udp_port": udp_port, "jitter_ms": jitter_ms, "mode": mode}
 
 
 def error_msg(code: str, msg: str) -> dict:
@@ -77,6 +79,8 @@ def check_hello(hello: dict, token: str, nonce: str) -> tuple[str, str] | None:
         return ("version", "unsupported protocol version")
     if (hello.get("rate"), hello.get("ch"), hello.get("fmt"), hello.get("frame_ms")) != (48000, 1, "s16le", 10):
         return ("format", "expected 48000 Hz, 1 ch, s16le, 10 ms frames")
+    if hello.get("mode", "mic") not in MODES:
+        return ("mode", "unknown mode")
     if not verify_mac(token, nonce, hello.get("mac", "")):
         return ("auth", "bad token")
     return None
@@ -96,6 +100,8 @@ def parse_packet(data: bytes) -> tuple[int, int, int, bytes] | None:
     if magic != MAGIC or ver != VERSION:
         return None
     payload = data[HEADER_LEN:]
+    if flags & FLAG_PROBE:
+        return session, seq, flags, b""
     if flags & FLAG_MUTED:
         return session, seq, flags, b""
     if len(payload) != FRAME_BYTES:
