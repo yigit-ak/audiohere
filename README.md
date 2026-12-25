@@ -7,7 +7,8 @@ Use an Android phone as a wireless microphone for a Linux PC (KDE Wayland, PipeW
 ## Requirements
 
 - PC: Linux with KDE Wayland and PipeWire, Python 3.12+ and [uv](https://docs.astral.sh/uv/).
-- Phone: Android 8.0 (API 26) or newer, on the same LAN as the PC.
+- Phone: Android 8.0 (API 26) or newer, on the same LAN as the PC. On Android 8 and 9 only one app can use the
+  microphone at a time; mute Audio Here to let another app record.
 - Node.js and the Android SDK for building the app.
 
 ## Layout

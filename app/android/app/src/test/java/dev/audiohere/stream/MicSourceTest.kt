@@ -47,4 +47,10 @@ class MicSourceTest {
     val n = MicSource.fillFrame(buf) { _, _, len -> if (calls++ == 0) len / 2 else -3 }
     assertEquals(-1, n)
   }
+
+  @Test
+  fun releasesWhileMutedOnlyBeforeAndroid10() {
+    for (sdk in listOf(26, 27, 28)) assertTrue("API $sdk", MicSource.releasesWhileMuted(sdk))
+    for (sdk in listOf(29, 30, 35)) assertFalse("API $sdk", MicSource.releasesWhileMuted(sdk))
+  }
 }

@@ -73,9 +73,17 @@ object StreamEngine {
         val device = Build.MODEL ?: "android"
         val w = client.connect(device)
         control = client
+        // The receiver reports PC mute on connect only when it is on.
+        StreamState.update { it.copy(pcMuted = false) }
         client.onPcMute = { on -> StreamState.update { it.copy(pcMuted = on) } }
         sender = AudioSender(client.peer, w.udpPort, w.session)
-        source = if (cfg.source == "tone") ToneSource() else MicSource(appContext, cfg.voiceProcessing)
+        source =
+            if (cfg.source == "tone") ToneSource()
+            else
+                MicSource(appContext, cfg.voiceProcessing) {
+                  MicSource.releasesWhileMuted(Build.VERSION.SDK_INT) &&
+                      (muted || StreamState.get().pcMuted)
+                }
         source.start()
         StreamState.update { it.copy(state = "streaming", error = null) }
         attempt = 0
