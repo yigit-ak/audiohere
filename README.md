@@ -25,6 +25,8 @@ Receiver:
 cd receiver && uv run audiohere serve
 ```
 
+To pair a phone, scan the QR code that `serve` prints, or run `uv run audiohere pair`. The pairing token is shown only in a terminal, so it does not end up in service logs or redirected output.
+
 App:
 
 ```

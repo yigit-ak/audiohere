@@ -61,6 +61,11 @@ def cmd_sim(args) -> int:
 
 
 # --- S5 pairing helpers
+# The token is a secret: print it only to a terminal, never to a pipe, file or service log.
+def _interactive() -> bool:
+    return sys.stdout is not None and sys.stdout.isatty()
+
+
 def show_pairing(cfg: Config, token: str) -> None:
     from .pairing import pairing_uri, primary_ipv4, print_qr
 
@@ -70,6 +75,10 @@ def show_pairing(cfg: Config, token: str) -> None:
 
 
 def cmd_pair(args) -> int:
+    if not _interactive():
+        print("error: the pairing token is only shown in a terminal; run 'audiohere pair' in one",
+              file=sys.stderr)
+        return 2
     show_pairing(Config(), load_or_create_token(default_token_path()))
     return 0
 
@@ -80,10 +89,13 @@ def cmd_serve(args) -> int:
 
     cfg = Config(backend=args.backend, host=args.bind)
     token = load_or_create_token(default_token_path())
-    print(f"token: {token}", flush=True)
     print(f"LAN IPs: {', '.join(_lan_ips()) or 'none found'}", flush=True)
-    if not args.no_qr:
-        show_pairing(cfg, token)
+    if not _interactive():
+        print("pairing token hidden; run 'audiohere pair' in a terminal to pair a phone", flush=True)
+    else:
+        print(f"token: {token}", flush=True)
+        if not args.no_qr:
+            show_pairing(cfg, token)
     src = PwSource(cfg.backend)
     mdns = None
     try:
@@ -115,7 +127,7 @@ def cmd_tray(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="audiohere")
-    ap.add_argument("--new-token", action="store_true", help="replace the stored token and print it")
+    ap.add_argument("--new-token", action="store_true", help="replace the stored token (printed only in a terminal)")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="run the receiver")
     s.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
@@ -139,7 +151,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.new_token:
-        print(write_token(default_token_path()))
+        token = write_token(default_token_path())
+        if _interactive():
+            print(token)
+        else:
+            print("token replaced; run 'audiohere pair' in a terminal to see it", file=sys.stderr)
         return 0
     if args.cmd is None:
         ap.print_help()
