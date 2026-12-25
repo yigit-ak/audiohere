@@ -8,6 +8,7 @@ export interface Spec extends TurboModule {
     token: string;
     source: 'mic' | 'tone';
     voiceProcessing: boolean;
+    mode: 'mic' | 'speaker';
   }): Promise<void>;
   stop(): Promise<void>;
   setMute(on: boolean): void;
@@ -21,6 +22,7 @@ export interface Spec extends TurboModule {
     pcMuted: boolean;
     muted: boolean;
     level: number;
+    mode: 'mic' | 'speaker';
   }>;
   scanQr(): Promise<string | null>;
   discover(

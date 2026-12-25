@@ -20,7 +20,10 @@ class AudioHereStreamModule(reactContext: ReactApplicationContext) :
   override fun start(cfg: ReadableMap, promise: Promise) {
     val ctx = reactApplicationContext
     val source = cfg.getString("source") ?: "mic"
-    if (source == "mic" &&
+    val mode = cfg.getString("mode") ?: Protocol.MODE_MIC
+    // Speaker mode only plays audio, so it works without the microphone permission.
+    if (mode == Protocol.MODE_MIC &&
+        source == "mic" &&
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED) {
       promise.reject("permission", "RECORD_AUDIO not granted")
@@ -34,7 +37,8 @@ class AudioHereStreamModule(reactContext: ReactApplicationContext) :
               .putExtra(StreamService.EXTRA_TOKEN, cfg.getString("token") ?: "")
               .putExtra(StreamService.EXTRA_SOURCE, source)
               .putExtra(StreamService.EXTRA_VP, cfg.getBoolean("voiceProcessing"))
-      StreamState.update { it.copy(state = "connecting", error = null) }
+              .putExtra(StreamService.EXTRA_MODE, mode)
+      StreamState.update { it.copy(state = "connecting", error = null, mode = mode) }
       ContextCompat.startForegroundService(ctx, i)
       promise.resolve(null)
     } catch (e: Exception) {
@@ -66,6 +70,7 @@ class AudioHereStreamModule(reactContext: ReactApplicationContext) :
     m.putBoolean("pcMuted", s.pcMuted)
     m.putBoolean("muted", s.muted)
     m.putDouble("level", LevelMeter.current().toDouble())
+    m.putString("mode", s.mode)
     promise.resolve(m)
   }
 

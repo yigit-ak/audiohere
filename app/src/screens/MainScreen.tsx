@@ -104,11 +104,17 @@ export default function MainScreen() {
   };
 
   const running = !!st && st.state !== 'idle' && st.state !== 'error';
+  // A running session keeps its own mode; otherwise show the chosen one.
+  const speaker = (running ? st.mode : s.mode) === 'speaker';
+  let startLabel = 'Start';
+  if (speaker) {
+    startLabel = running ? 'Playing from PC' : 'Play from PC';
+  }
 
   const onStart = async () => {
     setStartError('');
     try {
-      if (s.source === 'mic') {
+      if (s.mode === 'mic' && s.source === 'mic') {
         const r = await PermissionsAndroid.request(
           PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
         );
@@ -129,6 +135,7 @@ export default function MainScreen() {
         token: s.token,
         source: s.source,
         voiceProcessing: s.voiceProcessing,
+        mode: s.mode,
       });
     } catch (e) {
       setStartError(String(e));
@@ -139,7 +146,9 @@ export default function MainScreen() {
     <Screen>
       <AppPageHeader
         title="Audio Here"
-        subtitle="Use this phone as your PC microphone"
+        subtitle={`Use this phone as your PC ${
+          speaker ? 'speaker' : 'microphone'
+        }`}
         trailing={
           <View style={styles.badge}>
             <AppIcon
@@ -149,6 +158,15 @@ export default function MainScreen() {
             />
           </View>
         }
+      />
+      <AppSegmented
+        value={speaker ? 'speaker' : 'mic'}
+        onChange={mode => update({mode})}
+        disabled={running}
+        options={[
+          {value: 'mic', label: 'Mic'},
+          {value: 'speaker', label: 'Speaker'},
+        ]}
       />
       <AppCard>
         <View style={styles.statusRow}>
@@ -167,7 +185,7 @@ export default function MainScreen() {
             </AppText>
           </View>
           <AppMicButton
-            accessibilityLabel="Start"
+            accessibilityLabel={startLabel}
             onPress={onStart}
             disabled={running}
           />
@@ -228,18 +246,20 @@ export default function MainScreen() {
           </Pressable>
         ))}
       </AppCard>
-      <AppCard>
-        <AppSwitch
-          label="Test tone"
-          value={s.source === 'tone'}
-          onValueChange={v => update({source: v ? 'tone' : 'mic'})}
-        />
-        <AppSwitch
-          label="Noise suppression / echo cancel"
-          value={s.voiceProcessing}
-          onValueChange={v => update({voiceProcessing: v})}
-        />
-      </AppCard>
+      {speaker ? null : (
+        <AppCard>
+          <AppSwitch
+            label="Test tone"
+            value={s.source === 'tone'}
+            onValueChange={v => update({source: v ? 'tone' : 'mic'})}
+          />
+          <AppSwitch
+            label="Noise suppression / echo cancel"
+            value={s.voiceProcessing}
+            onValueChange={v => update({voiceProcessing: v})}
+          />
+        </AppCard>
+      )}
       <AppCard>
         <AppText variant="overline" tone="muted">
           Appearance
