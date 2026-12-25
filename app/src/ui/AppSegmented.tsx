@@ -7,6 +7,7 @@ type Props<T extends string> = {
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  disabled?: boolean;
 };
 
 const useStyles = makeStyles((c) => ({
@@ -24,23 +25,25 @@ const useStyles = makeStyles((c) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  disabled: { opacity: tokens.disabledOpacity },
   selected: { backgroundColor: c.segmented.selectedBackground },
   label: { color: c.segmented.text },
   selectedLabel: { color: c.segmented.selectedText },
 }));
 
 // A pill-shaped choice of one value (todoapp AppSegmentedControl).
-export function AppSegmented<T extends string>({ options, value, onChange }: Props<T>) {
+export function AppSegmented<T extends string>({ options, value, onChange, disabled = false }: Props<T>) {
   const styles = useStyles();
   return (
-    <View style={styles.row} accessibilityRole="radiogroup">
+    <View style={[styles.row, disabled && styles.disabled]} accessibilityRole="radiogroup">
       {options.map((o) => {
         const selected = o.value === value;
         return (
           <Pressable
             key={o.value}
             accessibilityRole="radio"
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled }}
+            disabled={disabled}
             onPress={() => onChange(o.value)}
             style={[styles.item, selected && styles.selected]}
           >

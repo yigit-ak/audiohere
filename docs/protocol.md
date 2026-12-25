@@ -79,13 +79,15 @@ mDNS service type: `_audiohere._tcp`, port 47800, TXT `v=1`.
 ```ts
 export interface Spec extends TurboModule {
   start(cfg: { host: string; port: number; token: string; source: 'mic' | 'tone';
-               voiceProcessing: boolean }): Promise<void>;   // starts StreamService
+               voiceProcessing: boolean;
+               mode: 'mic'|'speaker' }): Promise<void>;      // starts StreamService
   stop(): Promise<void>;
   setMute(on: boolean): void;
   getState(): Promise<{ state: 'idle'|'connecting'|'streaming'|'reconnecting'|'error';
     error: string | null; rttMs: number; bufMs: number; lost: number; late: number;
     pcMuted: boolean; muted: boolean;
-    level: number /* 0..1, peak over the last 100 ms */ }>;
+    level: number /* 0..1, peak over the last 100 ms */;
+    mode: 'mic'|'speaker' }>;
   scanQr(): Promise<string | null>;                           // S5, returns the pairing URI
   discover(timeoutMs: number): Promise<Array<{ name: string; host: string; port: number }>>; // S5
 }
@@ -93,7 +95,8 @@ export default TurboModuleRegistry.getEnforcing<Spec>('NativeAudioHereStream');
 ```
 JS polls `getState()` every 100 ms while streaming, otherwise 500 ms, while the screen is visible. There are no event emitters,
 which keeps codegen simple. S3 may stub `scanQr`/`discover` so they reject with "not implemented".
-`error` strings: `auth`, `version`, `format`, `busy`, `network`, `mic_unavailable`, `rate_unsupported`.
+`error` strings: `auth`, `version`, `format`, `busy`, `network`, `mic_unavailable`, `rate_unsupported`,
+`unsupported` (the receiver does not offer speaker mode), `mode` (the receiver rejected the requested mode).
 
 ## Firewall (the user runs this once, documented in README)
 `sudo firewall-cmd --permanent --add-port=47800/tcp --add-port=47801/udp && sudo firewall-cmd --reload`

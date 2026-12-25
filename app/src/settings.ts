@@ -6,6 +6,8 @@ export type Settings = {
   token: string;
   voiceProcessing: boolean;
   source: 'mic' | 'tone';
+  // 'mic' sends the phone's microphone to the PC; 'speaker' plays the PC's audio.
+  mode: 'mic' | 'speaker';
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -14,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   token: '',
   voiceProcessing: true,
   source: 'mic',
+  mode: 'mic',
 };
 
 const KEY = 'audiohere.settings';

@@ -11,6 +11,7 @@ data class StreamSnapshot(
     val late: Long = 0,
     val pcMuted: Boolean = false,
     val muted: Boolean = false,
+    val mode: String = Protocol.MODE_MIC,
 )
 
 object StreamState {

@@ -6,6 +6,9 @@ export const ERRORS: Record<string, string> = {
   network: 'Network error: cannot reach the PC',
   mic_unavailable: 'Microphone unavailable',
   rate_unsupported: 'Sample rate not supported',
+  unsupported:
+    "This PC's Audio Here receiver is too old for speaker mode. Update the receiver.",
+  mode: 'Speaker mode is turned off on this PC',
 };
 
 export function errorText(code: string | null): string {
@@ -20,6 +23,7 @@ export type StatusInput = {
   error: string | null;
   muted: boolean;
   pcMuted: boolean;
+  mode: 'mic' | 'speaker';
 };
 
 export function statusView(
@@ -39,7 +43,7 @@ export function statusView(
           label = 'Mic unavailable';
         } else {
           tone = 'success';
-          label = 'Streaming';
+          label = st.mode === 'speaker' ? 'Playing from PC' : 'Streaming';
         }
         break;
       case 'reconnecting':

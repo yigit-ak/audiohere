@@ -1,6 +1,11 @@
 import {statusView} from '../src/status';
 
-const base = {error: null, muted: false, pcMuted: false};
+const base = {
+  error: null,
+  muted: false,
+  pcMuted: false,
+  mode: 'mic' as const,
+};
 
 describe('statusView', () => {
   it('maps every state', () => {
@@ -37,6 +42,26 @@ describe('statusView', () => {
     );
     expect(statusView({...base, state: 'streaming', pcMuted: true}).label).toBe(
       'Streaming - Muted',
+    );
+  });
+
+  it('labels speaker mode as playing', () => {
+    const st = {...base, mode: 'speaker' as const};
+    expect(statusView({...st, state: 'streaming'}).label).toBe(
+      'Playing from PC',
+    );
+    expect(statusView({...st, state: 'streaming', muted: true}).label).toBe(
+      'Playing from PC - Muted',
+    );
+  });
+
+  it('explains why speaker mode was refused', () => {
+    const st = {...base, mode: 'speaker' as const, state: 'error' as const};
+    expect(statusView({...st, error: 'unsupported'}).label).toMatch(
+      /Update the receiver/,
+    );
+    expect(statusView({...st, error: 'mode'}).label).toBe(
+      'Speaker mode is turned off on this PC',
     );
   });
 

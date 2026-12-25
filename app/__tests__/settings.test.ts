@@ -11,7 +11,8 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 
-import {DEFAULT_SETTINGS, loadSettings, saveSettings} from '../src/settings';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {DEFAULT_SETTINGS,loadSettings, saveSettings} from '../src/settings';
 
 test('defaults', async () => {
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
@@ -26,7 +27,20 @@ test('round trip', async () => {
     token: 'ABC',
     voiceProcessing: false,
     source: 'tone' as const,
+    mode: 'speaker' as const,
   };
   await saveSettings(s);
   expect(await loadSettings()).toEqual(s);
+});
+
+test('settings stored without a mode load as mic mode', async () => {
+  const old = {
+    host: '10.0.0.7',
+    port: 5000,
+    token: 'XYZ',
+    voiceProcessing: false,
+    source: 'tone',
+  };
+  await AsyncStorage.setItem('audiohere.settings', JSON.stringify(old));
+  expect(await loadSettings()).toEqual({...old, mode: 'mic'});
 });

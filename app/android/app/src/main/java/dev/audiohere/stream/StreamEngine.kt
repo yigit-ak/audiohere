@@ -34,7 +34,7 @@ object StreamEngine {
     if (mutedByFocusLoss) muted = false
     mutedByFocusLoss = false
     StreamState.reset()
-    StreamState.update { it.copy(state = "connecting", muted = muted) }
+    StreamState.update { it.copy(state = "connecting", muted = muted, mode = cfg.mode) }
     thread = Thread({ run(cfg) }, "audiohere-stream").also { it.start() }
   }
 
