@@ -15,8 +15,12 @@ import android.os.Process
 import android.util.Log
 
 /** Real microphone via AudioRecord: 48 kHz, mono, 16-bit, 10 ms frames. */
-class MicSource(private val context: Context, private val voiceProcessing: Boolean) : FrameSource {
-  private var rec: AudioRecord? = null
+class MicSource(
+    private val context: Context,
+    private val voiceProcessing: Boolean,
+    released: () -> Boolean,
+) : FrameSource {
+  private val capture = CaptureLoop({ open()?.let(::recorder) }, released, ::reportMic)
   // Held here because an unreferenced effect can be garbage collected, which ends it.
   private val effects = mutableListOf<AudioEffect>()
 
@@ -79,42 +83,36 @@ class MicSource(private val context: Context, private val voiceProcessing: Boole
     Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
     val m = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
     if (m <= 0) throw ControlException("rate_unsupported")
-    rec = open()
-    if (rec == null) StreamState.update { it.copy(error = "mic_unavailable") }
+    capture.start()
   }
 
-  override fun read(buf: ByteArray): Int {
-    while (!Thread.currentThread().isInterrupted) {
-      val r = rec
-      if (r == null) {
-        // Mic busy: keep the session alive and retry every 2 s.
-        try {
-          Thread.sleep(RETRY_MS)
-        } catch (_: InterruptedException) {
-          return -1
+  override fun read(buf: ByteArray): Int = capture.read(buf)
+
+  override fun stop() = capture.stop()
+
+  private fun recorder(r: AudioRecord): Recorder =
+      object : Recorder {
+        override fun read(buf: ByteArray): Boolean =
+            fillFrame(buf) { b, off, len -> r.read(b, off, len, AudioRecord.READ_BLOCKING) } ==
+                Protocol.FRAME_BYTES
+
+        override fun close() {
+          try {
+            r.stop()
+          } catch (_: IllegalStateException) {}
+          release(r)
         }
-        rec = open()
-        if (rec != null) StreamState.update { it.copy(error = null) }
-        continue
       }
-      val n = fillFrame(buf) { b, off, len -> r.read(b, off, len, AudioRecord.READ_BLOCKING) }
-      if (n == Protocol.FRAME_BYTES) return n
-      // Error (e.g. mic taken by a call): drop the recorder and retry.
-      release(r)
-      rec = null
-      StreamState.update { it.copy(error = "mic_unavailable") }
-    }
-    return -1
-  }
 
-  override fun stop() {
-    rec?.let {
-      try {
-        it.stop()
-      } catch (_: IllegalStateException) {}
-      release(it)
+  private fun reportMic(available: Boolean) {
+    StreamState.update {
+      when {
+        !available -> it.copy(error = "mic_unavailable")
+        // Leave any other error, such as one set by the control thread.
+        it.error == "mic_unavailable" -> it.copy(error = null)
+        else -> it
+      }
     }
-    rec = null
   }
 
   /** Attaches echo cancellation, noise suppression and gain control where the phone has them. */
@@ -154,7 +152,12 @@ class MicSource(private val context: Context, private val voiceProcessing: Boole
   companion object {
     private const val TAG = "MicSource"
     const val RATE = 48000
-    const val RETRY_MS = 2000L
+
+    /**
+     * Before Android 10 only one app can capture at a time, so a muted stream has to give up the
+     * microphone for any other app to record.
+     */
+    fun releasesWhileMuted(sdk: Int): Boolean = sdk < Build.VERSION_CODES.Q
 
     fun chooseSource(voiceProcessing: Boolean, unprocessedSupported: Boolean, sdk: Int): Int =
         when {

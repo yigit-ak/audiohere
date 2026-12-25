@@ -26,7 +26,8 @@ Shared MAC test vector: token `A` repeated 26 times, nonce 16 zero bytes, gives
 5. Either side may send `{"t":"bye"}` before closing.
 6. Client mute: `{"t":"mute","on":bool}` (client to server). While on, packets carry flag bit0 and no payload.
 7. PC mute (tray): `{"t":"pc_mute","on":bool}` (server to client). The server writes silence
-   while it is on. The client only displays it.
+   while it is on. The client displays it and may stop capturing, sending silent frames without
+   the muted flag.
 - Only one session is allowed at a time. A second hello gets `busy`. From S5, a new hello
   from the same IP replaces the old session.
 - Unknown `t` values are ignored.
