@@ -1,4 +1,4 @@
-"""Wire protocol helpers (see docs/protocol.md / contracts.md)."""
+"""Wire protocol helpers (see docs/protocol.md)."""
 from __future__ import annotations
 
 import hmac

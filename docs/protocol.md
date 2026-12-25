@@ -1,6 +1,5 @@
 # Shared contracts (Audio Here)
 
-Keep this file in sync with `.claude/plans/phone-mic/contracts.md` and `.claude/plans/pc-speaker/contracts.md`.
 Protocol version is `1`.
 
 Shared MAC test vector: token `A` repeated 26 times, nonce 16 zero bytes, gives
