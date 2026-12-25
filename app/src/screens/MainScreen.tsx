@@ -1,7 +1,13 @@
 import React, {useEffect, useState} from 'react';
 import {Pressable, PermissionsAndroid, Platform, View} from 'react-native';
 import NativeAudioHereStream from '../../specs/NativeAudioHereStream';
-import {DEFAULT_SETTINGS, loadSettings, saveSettings, Settings} from '../settings';
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  Settings,
+  streamTarget,
+} from '../settings';
 import {parsePairingUri} from '../pairing';
 import {useStreamState} from '../useStreamState';
 import {StatusDot} from '../components/StatusDot';
@@ -104,6 +110,7 @@ export default function MainScreen() {
   };
 
   const running = !!st && st.state !== 'idle' && st.state !== 'error';
+  const usb = s.connection === 'usb';
 
   const onStart = async () => {
     setStartError('');
@@ -124,8 +131,7 @@ export default function MainScreen() {
         );
       }
       await NativeAudioHereStream.start({
-        host: s.host.trim(),
-        port: s.port,
+        ...streamTarget(s),
         token: s.token,
         source: s.source,
         voiceProcessing: s.voiceProcessing,
@@ -177,14 +183,28 @@ export default function MainScreen() {
         <AppText variant="overline" tone="muted">
           PC
         </AppText>
-        <AppTextInput
-          label="PC address"
-          placeholder="PC address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={s.host}
-          onChangeText={host => update({host})}
+        <AppSegmented
+          value={s.connection}
+          onChange={connection => update({connection})}
+          options={[
+            {value: 'wifi', label: 'Wi-Fi'},
+            {value: 'usb', label: 'USB (adb)'},
+          ]}
         />
+        {usb ? (
+          <AppText variant="caption" tone="muted">
+            Connect the cable and run "audiohere usb" on the PC.
+          </AppText>
+        ) : (
+          <AppTextInput
+            label="PC address"
+            placeholder="PC address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={s.host}
+            onChangeText={host => update({host})}
+          />
+        )}
         <AppTextInput
           label="Port"
           placeholder="Port"
@@ -208,16 +228,18 @@ export default function MainScreen() {
             onPress={onScan}
             disabled={running}
           />
-          <AppButton
-            variant="secondary"
-            style={styles.flex}
-            title={finding ? 'Searching...' : 'Find PCs'}
-            loading={finding}
-            onPress={onFind}
-            disabled={running || finding}
-          />
+          {usb ? null : (
+            <AppButton
+              variant="secondary"
+              style={styles.flex}
+              title={finding ? 'Searching...' : 'Find PCs'}
+              loading={finding}
+              onPress={onFind}
+              disabled={running || finding}
+            />
+          )}
         </View>
-        {pcs.map(pc => (
+        {(usb ? [] : pcs).map(pc => (
           <Pressable
             key={`${pc.host}:${pc.port}`}
             style={({pressed}) => [styles.pcRow, pressed && styles.pcRowPressed]}

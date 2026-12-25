@@ -31,7 +31,7 @@ class ControlClient(private val host: String, private val port: Int, private val
     return line
   }
 
-  fun connect(device: String): Welcome {
+  fun connect(device: String, tcpAudio: Boolean): Welcome {
     try {
       socket.tcpNoDelay = true
       socket.connect(InetSocketAddress(host, port), 5000)
@@ -41,14 +41,16 @@ class ControlClient(private val host: String, private val port: Int, private val
       val ch = JSONObject(readLine() ?: throw ControlException("network"))
       if (ch.optString("t") != "challenge") throw ControlException("network")
       if (ch.optInt("v") != Protocol.VERSION) throw ControlException("version")
-      send(Protocol.hello(device, Protocol.computeMac(token, ch.getString("nonce"))))
+      send(Protocol.hello(device, Protocol.computeMac(token, ch.getString("nonce")), tcpAudio))
       while (true) {
         val m = JSONObject(readLine() ?: throw ControlException("network"))
         when (m.optString("t")) {
           "welcome" -> {
             lastPongAt = System.nanoTime()
-            return Welcome(
-                m.getLong("session").toInt(), m.getInt("udp_port"), m.optInt("jitter_ms", 30))
+            val udpPort = m.getInt("udp_port")
+            // A receiver without USB support ignores the request and offers its UDP port.
+            if (tcpAudio && udpPort != 0) throw ControlException("version")
+            return Welcome(m.getLong("session").toInt(), udpPort, m.optInt("jitter_ms", 30))
           }
           "error" -> throw ControlException(m.optString("code", "network"))
         }
@@ -69,6 +71,14 @@ class ControlClient(private val host: String, private val port: Int, private val
     }
   }
 
+  /** Writes the first [length] bytes as one unit, never interleaved with a JSON line. */
+  fun sendBinary(data: ByteArray, length: Int) {
+    synchronized(writeLock) {
+      out.write(data, 0, length)
+      out.flush()
+    }
+  }
+
   /** Blocks, handling pongs and pc_mute, until the socket closes or fails. */
   fun readLoop() {
     socket.soTimeout = 500
@@ -77,6 +87,8 @@ class ControlClient(private val host: String, private val port: Int, private val
           try {
             readLine()
           } catch (_: SocketTimeoutException) {
+            // Checked here too: a stalled audio write would keep the pinger waiting for the lock.
+            if (System.nanoTime() - lastPongAt > 3_000_000_000L) return
             continue
           } catch (_: Exception) {
             return

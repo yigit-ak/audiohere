@@ -75,14 +75,34 @@ def cmd_pair(args) -> int:
 
 
 def cmd_serve(args) -> int:
+    return _serve(Config(backend=args.backend, host=args.bind), args.no_qr)
+
+
+def cmd_usb(args) -> int:
+    from . import usb
+
+    cfg = Config(backend=args.backend, tcp_port=args.port)
+    try:
+        adb = usb.find_adb()
+        serials = usb.add_reverse(adb, cfg.tcp_port, args.serial)
+    except usb.UsbError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    try:
+        print(f"USB forwarding tcp/{cfg.tcp_port} for: {', '.join(serials)}", flush=True)
+        return _serve(cfg, args.no_qr)
+    finally:
+        usb.remove_reverse(adb, serials, cfg.tcp_port)
+
+
+def _serve(cfg: Config, no_qr: bool) -> int:
     from .pairing import start_mdns, stop_mdns
     from .server import Receiver
 
-    cfg = Config(backend=args.backend, host=args.bind)
     token = load_or_create_token(default_token_path())
     print(f"token: {token}", flush=True)
     print(f"LAN IPs: {', '.join(_lan_ips()) or 'none found'}", flush=True)
-    if not args.no_qr:
+    if not no_qr:
         show_pairing(cfg, token)
     src = PwSource(cfg.backend)
     mdns = None
@@ -121,6 +141,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
     s.add_argument("--bind", default="0.0.0.0")
     s.add_argument("--no-qr", action="store_true", help="do not print the pairing QR at startup")
+    u = sub.add_parser("usb", help="run the receiver for a phone on a USB cable (needs adb)")
+    u.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
+    u.add_argument("--port", type=int, default=Config.tcp_port, help="must match the port in the app")
+    u.add_argument("--serial", help="adb device to use (default: every attached device)")
+    u.add_argument("--no-qr", action="store_true", help="do not print the pairing QR at startup")
     tr = sub.add_parser("tray", help="run the receiver with a system tray icon (needs the tray extra)")
     tr.add_argument("--backend", choices=["pipe", "loopback"], default="pipe")
     sub.add_parser("pair", help="print the pairing URI and QR code")
@@ -148,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, _raise_interrupt)
     try:
         return {"tone": cmd_tone, "serve": cmd_serve, "sim": cmd_sim, "pair": cmd_pair,
-                "tray": cmd_tray}[args.cmd](args)
+                "tray": cmd_tray, "usb": cmd_usb}[args.cmd](args)
     except SourceError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

@@ -14,6 +14,7 @@ HEADER_LEN = HEADER.size  # 12
 FRAME_BYTES = 960
 MAX_LINE = 4096
 FLAG_MUTED = 0x01
+AUDIO_MARKER = b"\x00"  # starts an audio frame on the control socket (JSON lines start with "{")
 
 
 class ProtocolError(Exception):

@@ -6,6 +6,7 @@ export type Settings = {
   token: string;
   voiceProcessing: boolean;
   source: 'mic' | 'tone';
+  connection: 'wifi' | 'usb';
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -14,7 +15,15 @@ export const DEFAULT_SETTINGS: Settings = {
   token: '',
   voiceProcessing: true,
   source: 'mic',
+  connection: 'wifi',
 };
+
+/** Where to connect. USB reaches the PC through `adb reverse` on the phone's own loopback. */
+export function streamTarget(s: Settings) {
+  return s.connection === 'usb'
+    ? {host: '127.0.0.1', port: s.port, transport: 'tcp'}
+    : {host: s.host.trim(), port: s.port, transport: 'udp'};
+}
 
 const KEY = 'audiohere.settings';
 

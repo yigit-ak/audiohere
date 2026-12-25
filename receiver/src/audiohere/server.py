@@ -119,8 +119,21 @@ class Receiver:
             self._notify()
 
     # --- TCP
+    @staticmethod
+    async def _read(reader: asyncio.StreamReader, tcp_audio: bool) -> tuple[bytes | None, dict | None]:
+        """Next item on the control socket: (audio packet, None) or (None, message)."""
+        first = await reader.readexactly(1)
+        if tcp_audio and first == P.AUDIO_MARKER:
+            size = int.from_bytes(await reader.readexactly(2), "big")
+            if size > P.HEADER_LEN + P.FRAME_BYTES:
+                raise P.ProtocolError("audio frame too long")
+            return await reader.readexactly(size), None
+        line = first if first == b"\n" else first + await reader.readuntil(b"\n")
+        return None, P.decode_msg(line)
+
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        peer_ip = writer.get_extra_info("peername")[0]
+        peer = writer.get_extra_info("peername")
+        peer_ip = peer[0]
         mine: int | None = None
 
         async def send(obj: dict) -> None:
@@ -161,17 +174,20 @@ class Receiver:
                 if ow is not None:
                     ow.close()
             self._writers[mine] = writer
-            await send(P.welcome_msg(mine, self.cfg.udp_port))
+            tcp_audio = hello.get("audio") == "tcp"
+            await send(P.welcome_msg(mine, 0 if tcp_audio else self.cfg.udp_port))
             if self.pc_muted:
                 await send({"t": "pc_mute", "on": True})
             print(f"session {mine} from {peer_ip} ({self.device})", flush=True)
             self._notify()
             while True:
                 try:
-                    line = await asyncio.wait_for(reader.readuntil(b"\n"), 3)
-                    msg = P.decode_msg(line)
+                    packet, msg = await asyncio.wait_for(self._read(reader, tcp_audio), 3)
                 except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, P.ProtocolError):
                     break
+                if packet is not None:
+                    self.on_datagram(packet, peer)
+                    continue
                 t = msg["t"]
                 if t == "ping":
                     with self.lock:
