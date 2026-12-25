@@ -150,3 +150,96 @@ def test_parec_missing_raises_sink_error(monkeypatch):
     sink = PwSink()
     with pytest.raises(SinkError, match="parec not found"):
         sink.open()
+
+
+class FakeAudio:
+    """Fakes the pactl calls about the default output. Device names are invented."""
+
+    def __init__(self, monkeypatch, default="alsa_output.kitchen_radio"):
+        self.default = default
+        self.sinks = [default, "bluez_output.attic_horn", pwsink.SINK_NAME]
+        self.failing: set[str] = set()
+        self.set_calls: list[str] = []
+        monkeypatch.setattr(subprocess, "run", self.run)
+
+    def run(self, cmd, capture_output=True, text=True):
+        args = cmd[1:]  # drop "pactl"
+        if args[0] in self.failing:
+            return FakeCompleted(returncode=1, stderr="Connection refused")
+        if args == ["get-default-sink"]:
+            return FakeCompleted(stdout=self.default + "\n")
+        if args[0] == "set-default-sink":
+            self.default = args[1]
+            self.set_calls.append(args[1])
+        if args == ["list", "short", "sinks"]:
+            lines = [f"{i}\t{name}\tPipeWire\n" for i, name in enumerate(self.sinks)]
+            return FakeCompleted(stdout="".join(lines))
+        return FakeCompleted()
+
+
+@pytest.mark.parametrize("previous", ["alsa_output.kitchen_radio", "My custom mix"])
+def test_set_default_switches_and_restores(monkeypatch, previous):
+    audio = FakeAudio(monkeypatch, default=previous)
+    sink = PwSink()
+    sink.set_default(True)
+    assert audio.default == pwsink.SINK_NAME
+    sink.set_default(False)
+    assert audio.default == previous
+
+
+def test_repeated_switch_keeps_the_original_default(monkeypatch):
+    audio = FakeAudio(monkeypatch)
+    sink = PwSink()
+    sink.set_default(True)
+    sink.set_default(True)  # a replaced session sees our sink as the default
+    sink.set_default(False)
+    assert audio.default == "alsa_output.kitchen_radio"
+
+
+def test_never_restores_to_our_own_sink(monkeypatch):
+    audio = FakeAudio(monkeypatch, default=pwsink.SINK_NAME)
+    sink = PwSink()
+    sink.set_default(True)
+    audio.set_calls.clear()
+    sink.set_default(False)
+    assert audio.set_calls == []
+
+
+def test_vanished_previous_default_is_not_restored(monkeypatch):
+    audio = FakeAudio(monkeypatch)
+    sink = PwSink()
+    sink.set_default(True)
+    audio.sinks.remove("alsa_output.kitchen_radio")
+    sink.set_default(False)
+    assert audio.default == pwsink.SINK_NAME
+
+
+@pytest.mark.parametrize("command", ["get-default-sink", "set-default-sink"])
+def test_failed_switch_only_warns(monkeypatch, capsys, command):
+    audio = FakeAudio(monkeypatch)
+    audio.failing.add(command)
+    sink = PwSink()
+    sink.set_default(True)
+    assert audio.default == "alsa_output.kitchen_radio"
+    assert "warning: could not make" in capsys.readouterr().err
+
+
+def test_failed_restore_warns_and_close_retries(monkeypatch, capsys):
+    audio = FakeAudio(monkeypatch)
+    sink = PwSink()
+    sink.set_default(True)
+    audio.failing.add("set-default-sink")
+    sink.set_default(False)
+    assert "warning: could not restore" in capsys.readouterr().err
+    audio.failing.clear()
+    sink.close()
+    assert audio.default == "alsa_output.kitchen_radio"
+
+
+def test_close_restores_and_blocks_later_switches(monkeypatch):
+    audio = FakeAudio(monkeypatch)
+    sink = PwSink()
+    sink.set_default(True)
+    sink.close()
+    sink.set_default(True)
+    assert audio.default == "alsa_output.kitchen_radio"

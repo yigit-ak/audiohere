@@ -62,6 +62,7 @@ class Receiver:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._writers: dict[int, asyncio.StreamWriter] = {}
         self._udp_transport: asyncio.DatagramTransport | None = None
+        self._default_sink_lock = asyncio.Lock()
 
     # --- tray hooks
     def add_listener(self, cb: Callable[[ServerState], None]) -> None:
@@ -171,6 +172,16 @@ class Receiver:
         if changed:
             self._notify()
 
+    async def _sync_default_sink(self) -> None:
+        """Match the default output to the current session."""
+        if self.sink is None:
+            return
+        # Decide inside the lock, so overlapping session changes apply in order.
+        async with self._default_sink_lock:
+            with self.lock:
+                on = self.mode == "speaker" and not self._stop.is_set()
+            await asyncio.to_thread(self.sink.set_default, on)
+
     # --- TCP
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer_ip = writer.get_extra_info("peername")[0]
@@ -226,6 +237,7 @@ class Receiver:
                 await send({"t": "pc_mute", "on": True})
             print(f"session {mine} from {peer_ip} ({self.device}, mode={mode})", flush=True)
             self._notify()
+            await self._sync_default_sink()
             while True:
                 try:
                     line = await asyncio.wait_for(reader.readuntil(b"\n"), 3)
@@ -267,6 +279,7 @@ class Receiver:
                 print(f"session {mine} ended", flush=True)
                 if current:
                     self._notify()
+                await self._sync_default_sink()
             writer.close()
 
     async def run(self) -> None:
@@ -299,6 +312,8 @@ class Receiver:
                     print(f"stats buf={st.buf_ms}ms lost={st.lost} late={st.late}", flush=True)
         finally:
             self._stop.set()
+            if self.sink is not None:
+                self.sink.set_default(False)
             server.close()
             transport.close()
             t.join(1)

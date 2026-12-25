@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
+import threading
 
 from .pwsource import SourceError, _pactl
 
@@ -104,17 +106,61 @@ class NullSinkBackend:
             self.module_id = None
 
 
+def _sink_names() -> list[str]:
+    # `list short` prints one tab-separated line per sink: index, name, ...
+    lines = _pactl_sink("list", "short", "sinks").splitlines()
+    return [fields[1] for fields in (line.split("\t") for line in lines) if len(fields) > 1]
+
+
 class PwSink:
     def __init__(self) -> None:
         self.impl = NullSinkBackend()
+        self._default_lock = threading.Lock()
+        self._previous_default: str | None = None
+        self._closed = False
 
     def open(self) -> None:
+        self._closed = False
         self.impl.open()
 
     def read_frame(self) -> bytes:
         return self.impl.read_frame()
 
+    def set_default(self, on: bool) -> None:
+        """Make our sink the default output, or restore the one it replaced.
+
+        Thread-safe and repeatable. A pactl failure is only a warning, because
+        streaming works without the switch.
+        """
+        with self._default_lock:
+            try:
+                if not on:
+                    self._restore_default()
+                elif not self._closed:
+                    self._take_default()
+            except (SinkError, OSError) as e:
+                what = "make Audio Here Speaker the default output" if on else "restore the default output"
+                print(f"warning: could not {what} ({e})", file=sys.stderr, flush=True)
+
+    def _take_default(self) -> None:
+        current = _pactl_sink("get-default-sink").strip()
+        _pactl_sink("set-default-sink", SINK_NAME)
+        # Our own sink is never something to go back to.
+        if current and current != SINK_NAME:
+            self._previous_default = current
+
+    def _restore_default(self) -> None:
+        previous = self._previous_default
+        if previous is None:
+            return
+        if previous in _sink_names():
+            _pactl_sink("set-default-sink", previous)
+        self._previous_default = None
+
     def close(self) -> None:
+        with self._default_lock:
+            self._closed = True
+        self.set_default(False)
         self.impl.close()
 
     def __enter__(self) -> "PwSink":

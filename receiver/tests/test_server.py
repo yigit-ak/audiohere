@@ -31,6 +31,10 @@ class FakeSink:
     def __init__(self):
         self.i = 0
         self.closed = False
+        self.default = False
+
+    def set_default(self, on):
+        self.default = on
 
     def read_frame(self):
         import time
@@ -263,5 +267,48 @@ def test_speaker_pc_mute_sends_muted_empty_packets():
         phone_udp.close()
         rx.stop()
         await task
+
+    asyncio.run(main())
+
+
+async def _until(predicate):
+    for _ in range(100):
+        if predicate():
+            return True
+        await asyncio.sleep(0.02)
+    return False
+
+
+def test_default_output_follows_speaker_sessions():
+    async def main():
+        cfg = Config(host="127.0.0.1", tcp_port=47940, udp_port=47941)
+        sink = FakeSink()
+        rx = Receiver(cfg, TOKEN, FakeSource(), sink)
+        task = asyncio.create_task(rx.run())
+        await asyncio.sleep(0.3)
+
+        _, w, _ = await _login(47940, mode="speaker")
+        assert await _until(lambda: sink.default)
+        w.write(P.encode_msg({"t": "bye"}))  # session end
+        assert await _until(lambda: not sink.default)
+
+        _, w, _ = await _login(47940, mode="speaker")
+        assert await _until(lambda: sink.default)
+        w.close()  # client disconnect
+        assert await _until(lambda: not sink.default)
+
+        _, w1, _ = await _login(47940, mode="speaker")
+        assert await _until(lambda: sink.default)
+        r2, w2, _ = await _login(47940, mode="speaker")  # replaced by another speaker session
+        await asyncio.sleep(0.2)
+        assert sink.default
+        _, w3, _ = await _login(47940, mode="mic")  # replaced by a mic session
+        assert await _until(lambda: not sink.default)
+
+        _, w4, _ = await _login(47940, mode="speaker")
+        assert await _until(lambda: sink.default)
+        rx.stop()  # receiver shutdown with the client still connected
+        await task
+        assert not sink.default
 
     asyncio.run(main())

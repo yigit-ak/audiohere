@@ -61,6 +61,8 @@ Speaker mode streams PC audio to the phone, the reverse direction of the default
 The receiver captures its default audio output through a virtual sink
 (`sink_name=audiohere_speaker`, description `Audio Here Speaker`, monitor source
 `audiohere_speaker.monitor`) and streams it to the phone over the same UDP port.
+While a speaker session is active, the receiver makes that sink the default output. Afterwards it
+restores the previous default, if that sink still exists.
 
 - A receiver started with `--no-speaker`, or whose virtual sink failed to open, rejects a
   `mode: "speaker"` hello with `{"t":"error","code":"mode",...}`.
