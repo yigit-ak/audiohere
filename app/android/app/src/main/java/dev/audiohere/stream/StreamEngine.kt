@@ -9,6 +9,8 @@ class StreamConfig(
     val token: String,
     val source: String,
     val voiceProcessing: Boolean,
+    /** "udp" (Wi-Fi) or "tcp" (audio on the control socket, for USB). */
+    val transport: String = "udp",
 )
 
 /** Connects, then streams frames from a FrameSource. S4 hosts this inside StreamService. */
@@ -68,13 +70,16 @@ object StreamEngine {
     while (!stopping) {
       val client = ControlClient(cfg.host, cfg.port, cfg.token)
       var source: FrameSource? = null
-      var sender: AudioSender? = null
+      var sender: AudioSink? = null
       try {
         val device = Build.MODEL ?: "android"
-        val w = client.connect(device)
+        val tcpAudio = cfg.transport == "tcp"
+        val w = client.connect(device, tcpAudio)
         control = client
         client.onPcMute = { on -> StreamState.update { it.copy(pcMuted = on) } }
-        sender = AudioSender(client.peer, w.udpPort, w.session)
+        sender =
+            if (tcpAudio) TcpAudioSink(w.session, client::sendBinary)
+            else AudioSender(client.peer, w.udpPort, w.session)
         source = if (cfg.source == "tone") ToneSource() else MicSource(appContext, cfg.voiceProcessing)
         source.start()
         StreamState.update { it.copy(state = "streaming", error = null) }

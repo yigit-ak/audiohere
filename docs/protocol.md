@@ -31,6 +31,14 @@ Shared MAC test vector: token `A` repeated 26 times, nonce 16 zero bytes, gives
   from the same IP replaces the old session.
 - Unknown `t` values are ignored.
 
+## Audio over the control channel (USB)
+`adb reverse` forwards TCP only, so a client on USB sends audio on the control connection.
+- `hello` may carry `"audio":"tcp"`. `welcome` then has `"udp_port":0`. A receiver that does not know the field
+  answers with its UDP port, and the client reports a `version` error.
+- After `welcome`, the client may send binary frames between JSON lines: byte `0x00`, a u16 length (big-endian),
+  then one audio packet (the format below). JSON lines start with `{`, so the first byte tells them apart.
+- Both ends set `TCP_NODELAY`.
+
 ## Audio packet (UDP to the server's udp_port, big-endian)
 | Offset | Size | Field |
 |---|---|---|
@@ -79,7 +87,8 @@ mDNS service type: `_audiohere._tcp`, port 47800, TXT `v=1`.
 ```ts
 export interface Spec extends TurboModule {
   start(cfg: { host: string; port: number; token: string; source: 'mic' | 'tone';
-               voiceProcessing: boolean }): Promise<void>;   // starts StreamService
+               voiceProcessing: boolean;
+               transport?: string /* 'udp' (default) | 'tcp' */ }): Promise<void>;   // starts StreamService
   stop(): Promise<void>;
   setMute(on: boolean): void;
   getState(): Promise<{ state: 'idle'|'connecting'|'streaming'|'reconnecting'|'error';

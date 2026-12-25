@@ -11,7 +11,12 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 
-import {DEFAULT_SETTINGS, loadSettings, saveSettings} from '../src/settings';
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  streamTarget,
+} from '../src/settings';
 
 test('defaults', async () => {
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
@@ -26,7 +31,22 @@ test('round trip', async () => {
     token: 'ABC',
     voiceProcessing: false,
     source: 'tone' as const,
+    connection: 'usb' as const,
   };
   await saveSettings(s);
   expect(await loadSettings()).toEqual(s);
+});
+
+test('USB goes to loopback over TCP and keeps the chosen port', () => {
+  const s = {...DEFAULT_SETTINGS, host: ' desk-pc.lan ', port: 5123};
+  expect(streamTarget(s)).toEqual({
+    host: 'desk-pc.lan',
+    port: 5123,
+    transport: 'udp',
+  });
+  expect(streamTarget({...s, connection: 'usb'})).toEqual({
+    host: '127.0.0.1',
+    port: 5123,
+    transport: 'tcp',
+  });
 });

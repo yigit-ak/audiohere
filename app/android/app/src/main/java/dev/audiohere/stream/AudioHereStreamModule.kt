@@ -34,6 +34,9 @@ class AudioHereStreamModule(reactContext: ReactApplicationContext) :
               .putExtra(StreamService.EXTRA_TOKEN, cfg.getString("token") ?: "")
               .putExtra(StreamService.EXTRA_SOURCE, source)
               .putExtra(StreamService.EXTRA_VP, cfg.getBoolean("voiceProcessing"))
+              .putExtra(
+                  StreamService.EXTRA_TRANSPORT,
+                  if (cfg.hasKey("transport")) cfg.getString("transport") else "udp")
       StreamState.update { it.copy(state = "connecting", error = null) }
       ContextCompat.startForegroundService(ctx, i)
       promise.resolve(null)

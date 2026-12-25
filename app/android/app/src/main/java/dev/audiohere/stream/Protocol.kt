@@ -50,8 +50,9 @@ object Protocol {
     return mac.doFinal(nonce).joinToString("") { "%02x".format(it) }
   }
 
-  fun hello(device: String, mac: String): String =
+  fun hello(device: String, mac: String, tcpAudio: Boolean = false): String =
       JSONObject()
+          .apply { if (tcpAudio) put("audio", "tcp") }
           .put("t", "hello")
           .put("v", VERSION)
           .put("device", device)

@@ -38,6 +38,21 @@ App details:
 - Not yet verified on a device: the test tone and the real mic.
 - Release builds need an upload keystore. Set `MYAPP_UPLOAD_STORE_FILE`, `MYAPP_UPLOAD_STORE_PASSWORD`, `MYAPP_UPLOAD_KEY_ALIAS` and `MYAPP_UPLOAD_KEY_PASSWORD` in `~/.gradle/gradle.properties`. Without them, release builds are not signed.
 
+## USB mode
+
+Stream over a USB cable instead of Wi-Fi. It needs `adb` (on `PATH` or in `~/Android/Sdk`) and USB debugging enabled on the phone.
+
+```
+cd receiver && uv run audiohere usb
+```
+
+Then choose **USB (adb)** under Connection in the app, enter the token (or scan the QR code) and start.
+
+- Every attached device that has authorised the computer is set up. Use `--serial` (or `ANDROID_SERIAL`) to pick one, and stream from one phone at a time.
+- The port in the app must match the receiver's port (47800, or the value of `--port`).
+- Restart the command after reconnecting the cable.
+- Wi-Fi clients can still connect while it runs.
+
 ## Firewall
 
 Run once on the PC:

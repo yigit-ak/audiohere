@@ -78,6 +78,7 @@ class StreamService : Service() {
             token = intent.getStringExtra(EXTRA_TOKEN) ?: "",
             source = intent.getStringExtra(EXTRA_SOURCE) ?: "mic",
             voiceProcessing = intent.getBooleanExtra(EXTRA_VP, true),
+            transport = intent.getStringExtra(EXTRA_TRANSPORT) ?: "udp",
         )
     Thread { StreamEngine.start(cfg, applicationContext) }.start()
     handler.removeCallbacks(ticker)
@@ -164,5 +165,6 @@ class StreamService : Service() {
     const val EXTRA_TOKEN = "token"
     const val EXTRA_SOURCE = "source"
     const val EXTRA_VP = "voiceProcessing"
+    const val EXTRA_TRANSPORT = "transport"
   }
 }

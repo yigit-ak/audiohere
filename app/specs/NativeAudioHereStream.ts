@@ -8,6 +8,7 @@ export interface Spec extends TurboModule {
     token: string;
     source: 'mic' | 'tone';
     voiceProcessing: boolean;
+    transport?: string; // 'udp' (default) or 'tcp'
   }): Promise<void>;
   stop(): Promise<void>;
   setMute(on: boolean): void;
