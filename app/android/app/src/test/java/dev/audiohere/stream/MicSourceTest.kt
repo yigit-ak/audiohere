@@ -1,15 +1,30 @@
 package dev.audiohere.stream
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MicSourceTest {
   @Test
   fun sourceSelection() {
-    assertEquals(7, MicSource.chooseSource(true, true)) // VOICE_COMMUNICATION
-    assertEquals(7, MicSource.chooseSource(true, false))
-    assertEquals(9, MicSource.chooseSource(false, true)) // UNPROCESSED
-    assertEquals(1, MicSource.chooseSource(false, false)) // MIC
+    for (sdk in listOf(26, 28, 29, 30, 35)) {
+      // With voice processing: MIC (1) on Android 10, VOICE_COMMUNICATION (7) elsewhere.
+      val processed = if (sdk == 29) 1 else 7
+      assertEquals("API $sdk", processed, MicSource.chooseSource(true, true, sdk))
+      assertEquals("API $sdk", processed, MicSource.chooseSource(true, false, sdk))
+      assertEquals("API $sdk", 9, MicSource.chooseSource(false, true, sdk)) // UNPROCESSED
+      assertEquals("API $sdk", 1, MicSource.chooseSource(false, false, sdk)) // MIC
+    }
+  }
+
+  @Test
+  fun sessionEffectsOnlyForProcessingWithoutVoiceCommunication() {
+    assertTrue(MicSource.needsSessionEffects(true, 1)) // MIC
+    assertFalse(MicSource.needsSessionEffects(true, 7)) // VOICE_COMMUNICATION
+    for (source in listOf(1, 7, 9)) {
+      assertFalse(MicSource.needsSessionEffects(false, source))
+    }
   }
 
   @Test
