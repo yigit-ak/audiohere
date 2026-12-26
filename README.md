@@ -58,7 +58,31 @@ See [docs/protocol.md](docs/protocol.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Keep changes focused, and run the receiver tests (`cd receiver && uv run pytest`) and the app tests (`cd app && npm test`) before submitting.
+Issues and pull requests are welcome. Keep changes focused. CI runs the following on every pull request, so run them before submitting.
+
+App lint and JavaScript tests:
+
+```
+cd app
+npm ci
+npm run lint
+npm test
+```
+
+App native tests (needs JDK 17 and the Android SDK; run `npm ci` first):
+
+```
+cd app/android
+./gradlew :app:testDebugUnitTest
+```
+
+Receiver tests:
+
+```
+cd receiver
+uv sync --locked --all-extras
+uv run --no-sync pytest
+```
 
 ## License
 
